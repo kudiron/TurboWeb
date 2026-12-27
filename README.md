@@ -36,7 +36,7 @@ You don't need to install Rust or Node.js to use TurboWeb:
 
 ```bash
 # Clone the repository
-git clone https://github.com
+git clone https://github.com/kudiron/TurboWeb
 cd TurboWeb
 
 # Install frontend dependencies
@@ -83,7 +83,7 @@ TurboWeb'i kullanmak için Rust veya Node.js kurmanıza gerek yoktur:
 
 ```bash
 # Depoyu klonlayın
-git clone https://github.com
+git clone https://github.com/kudiron/TurboWeb
 cd TurboWeb
 
 # Ön yüz bağımlılıklarını yükleyin

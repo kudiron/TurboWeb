@@ -1,3 +1,8 @@
+<p align="center">
+  <img src="banner.png" alt="TurboWeb Banner" width="100%">
+</p>
+
+
 # ⚡ TurboWeb
 
 **[🇬🇧 English](#-english)** | **[🇹🇷 Türkçe](#-türkçe)**

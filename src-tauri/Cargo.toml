@@ -1,0 +1,30 @@
+[package]
+name = "turboweb"
+version = "0.1.0"
+description = "TurboWeb - uzun sohbetlerde kasan web uygulamaları için ultra hafif Tauri v2 tarayıcısı"
+edition = "2021"
+
+# Tauri v2 şablonunun standart yapısı: mobil hedefler için `lib`, masaüstü için `main.rs` çağırır.
+[lib]
+name = "turboweb_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# "unstable" özelliği ÇOK ÖNEMLİ: tek pencere içinde birden fazla webview'e
+# (üstte araç çubuğu + altta web içeriği) izin veren `Window::add_child` ve
+# `WebviewBuilder` API'lerini açar.
+tauri = { version = "2", features = ["unstable"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+
+# Release profili: küçük ikili dosya + düşük RAM/CPU yükü.
+[profile.release]
+codegen-units = 1   # daha iyi optimizasyon (derleme biraz yavaşlar)
+lto = true          # link-time optimization
+opt-level = "s"     # boyut odaklı optimizasyon
+panic = "abort"     # unwinding tablolarını atar
+strip = true        # debug sembollerini temizler

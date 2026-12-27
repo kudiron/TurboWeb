@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TurboWeb Araç Çubuğu</title>
+  <!--
+    Üst araç çubuğu webview'i: 34 px sekme şeridi + 40 px adres çubuğu = 74 px.
+    Her sekme bunun altında ayrı bir webview'dir (bkz. src-tauri/src/lib.rs).
+  -->
+  <style>
+    /* Google Chrome karanlık tema */
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #202124;
+      color: #e8eaed;
+      font: 13px/1 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Sekme şeridi */
+    .tabstrip {
+      display: flex;
+      align-items: flex-end;
+      height: 34px;
+      padding: 0 8px;
+      background: #17181a;
+    }
+    #tabs {
+      display: flex;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 1 220px;
+      width: 220px;
+      min-width: 36px;
+      height: 30px;
+      padding: 0 6px 0 12px;
+      border-radius: 10px 10px 0 0;
+      color: #9aa0a6;
+      font-size: 12px;
+      cursor: default;
+    }
+    .tab:hover { background: #2a2b2e; color: #e8eaed; }
+    .tab.active, .tab.active:hover { background: #202124; color: #e8eaed; }
+    .tab span {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      line-height: 18px;
+    }
+    .tab button { width: 18px; height: 18px; font-size: 15px; }
+    #new-tab { margin: 0 0 3px 4px; width: 26px; height: 26px; font-size: 19px; }
+
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      height: 40px;
+      padding: 0 6px;
+      border-bottom: 1px solid #3c4043;
+      background: #202124;
+    }
+
+    button {
+      all: unset;
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      color: #bdc1c6;
+      cursor: default;
+      flex: none;
+    }
+    button:hover { background: #3c4043; color: #e8eaed; }
+    button:active { background: #5f6368; }
+    button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: -2px; }
+
+    button svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Adres çubuğu kapsayıcısı: açılır liste genişliğini buradan alır. */
+    .omni {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      height: 28px;
+      margin: 0 6px;
+    }
+    #url {
+      display: block;
+      width: 100%;
+      height: 28px;
+      padding: 0 14px;
+      border: 2px solid transparent;
+      border-radius: 14px;
+      background: #303134;
+      color: #e8eaed;
+      font: inherit;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    #url:hover { background: #3c4043; }
+    #url:focus { border-color: #8ab4f8; background: #202124; }
+    #url::placeholder { color: #9aa0a6; }
+    #url::selection { background: #8ab4f8; color: #202124; }
+
+    #ai {
+      width: auto;
+      height: 26px;
+      padding: 0 11px;
+      border: 1px solid #5f6368;
+      border-radius: 13px;
+      color: #8ab4f8;
+      font-size: 12px;
+    }
+    #ai:hover { background: #303134; color: #aecbfa; }
+
+    /* Geçmiş / otomatik tamamlama listesi (Chrome açılır menü stili) */
+    #suggest {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      z-index: 10;
+      list-style: none;
+      margin: 0;
+      padding: 4px 0 8px;
+      background: #303134;
+      border: 1px solid #47494d;
+      border-radius: 0 0 14px 14px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+    }
+    #suggest[hidden] { display: none; }
+    #suggest li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 40px;
+      padding: 10px 14px;
+      font-size: 14px;
+      line-height: 20px;
+      cursor: default;
+      transition: background-color 0.12s ease;
+    }
+    #suggest li:hover { background: rgba(232, 234, 237, 0.07); }
+    #suggest li.active { background: rgba(232, 234, 237, 0.13); }
+    #suggest li > svg {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      fill: none;
+      stroke: #9aa0a6;
+      stroke-width: 1.4;
+      stroke-linecap: round;
+    }
+    #suggest span {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    #suggest button { width: 24px; height: 24px; margin: -2px -4px -2px 0; font-size: 18px; color: #9aa0a6; }
+    #suggest button:hover { background: #5f6368; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="tabstrip">
+    <div id="tabs" role="tablist"></div>
+    <button id="new-tab" title="Yeni sekme (Ctrl+T)">+</button>
+  </div>
+
+  <div class="bar">
+    <button id="back" title="Geri">
+      <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg>
+    </button>
+    <button id="forward" title="İleri">
+      <svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" /></svg>
+    </button>
+    <button id="reload" title="Yenile">
+      <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5V5h-2.5" /></svg>
+    </button>
+    <button id="home" title="Ana Sayfa">
+      <svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 2.8l5.5 4.7M4 6.5V13h3V9.5h2V13h3V6.5" /></svg>
+    </button>
+
+    <div class="omni">
+      <input id="url" type="text" spellcheck="false" autocomplete="off"
+             placeholder="Adres yazın ya da Google'da arayın (Ctrl+L)" />
+      <ul id="suggest" hidden></ul>
+    </div>
+
+    <button id="ai" title="Google AI Modu'na Dön">
+      <svg viewBox="0 0 16 16"><path d="M8 1.5l1.4 3.6 3.6 1.4-3.6 1.4L8 11.5 6.6 7.9 3 6.5l3.6-1.4zM12.5 11l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" /></svg>
+      AI Modu
+    </button>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // `withGlobalTauri: true` (tauri.conf.json) sayesinde Tauri API'si window.__TAURI__ altında.
+      const tauri = window.__TAURI__;
+      if (!tauri) {
+        console.error('window.__TAURI__ yok: uygulama Tauri içinde çalışmıyor.');
+        return;
+      }
+
+      // Rust tarafındaki komutları çağırır; hataları konsola yazar (arayüzü bozmaz).
+      const call = (cmd, args) =>
+        tauri.core.invoke(cmd, args).catch((err) => console.error(`[${cmd}]`, err));
+
+      const $ = (id) => document.getElementById(id);
+      const input = $('url');
+      let lastUrl = '';
+
+      // ── Sekmeler ─────────────────────────────────────────────────────────
+      const strip = $('tabs');
+      let tabs = [];
+      let activeId = '';
+
+      function tabLabel(tab) {
+        if (tab.title) return tab.title;
+        try {
+          return new URL(tab.url).hostname.replace(/^www\./, '');
+        } catch (_) {
+          return 'Yeni sekme';
+        }
+      }
+
+      /** Rust'tan gelen sekme listesini çizer ve adres çubuğunu aktif sekmeye eşitler. */
+      function render(state) {
+        if (activeId !== state.active) input.blur();
+        tabs = state.tabs;
+        activeId = state.active;
+
+        // Var olan düğümler yeniden kullanılır: başlık güncellenirken tıklama kaybolmaz.
+        const old = new Map([...strip.children].map((el) => [el.dataset.id, el]));
+        tabs.forEach((tab, index) => {
+          let el = old.get(tab.id);
+          if (el) old.delete(tab.id);
+          else el = createTab(tab.id);
+          const label = tabLabel(tab);
+          el.firstChild.textContent = label;
+          el.title = `${label}\n${tab.url}`;
+          el.classList.toggle('active', tab.id === activeId);
+          el.setAttribute('aria-selected', String(tab.id === activeId));
+          if (strip.children[index] !== el) strip.insertBefore(el, strip.children[index] || null);
+        });
+        old.forEach((el) => el.remove());
+
+        const active = tabs.find((t) => t.id === activeId);
+        lastUrl = active ? active.url : '';
+        if (document.activeElement !== input) input.value = lastUrl;
+      }
+
+      function createTab(id) {
+        const el = document.createElement('div');
+        el.className = 'tab';
+        el.dataset.id = id;
+        el.setAttribute('role', 'tab');
+        const label = document.createElement('span');
+        const close = document.createElement('button');
+        close.textContent = '×';
+        close.title = 'Sekmeyi kapat (Ctrl+W)';
+        close.addEventListener('click', (e) => {
+          e.stopPropagation();
+          call('tab_close', { id });
+        });
+        el.append(label, close);
+        el.addEventListener('click', () => call('tab_switch', { id }));
+        // Orta tık sekmeyi kapatır.
+        el.addEventListener('auxclick', (e) => {
+          if (e.button === 1) call('tab_close', { id });
+        });
+        el.addEventListener('mousedown', (e) => {
+          if (e.button === 1) e.preventDefault();
+        });
+        return el;
+      }
+
+      $('new-tab').addEventListener('click', () => call('tab_create'));
+      // Sekme şeridine basınca adres çubuğu odağı (ve liste) kapansın.
+      document.querySelector('.tabstrip').addEventListener('mousedown', () => input.blur());
+
+      // ── Gezinti butonları ────────────────────────────────────────────────
+      $('back').addEventListener('click', () => call('nav_back'));
+      $('forward').addEventListener('click', () => call('nav_forward'));
+      $('reload').addEventListener('click', () => call('nav_reload'));
+      $('home').addEventListener('click', () => call('nav_go', { url: 'https://www.google.com' }));
+      $('ai').addEventListener('click', () => call('nav_ai_mode'));
+
+      // Butonlara basınca adres çubuğu odağı (ve liste) kapansın.
+      document.querySelectorAll('.bar button').forEach((b) =>
+        b.addEventListener('mousedown', () => input.blur()));
+
+      // ── Geçmiş (localStorage, son 30 kayıt) ──────────────────────────────
+      const KEY = 'turboweb_history';
+      const MAX_SAVED = 30;
+      const MAX_SHOWN = 8;
+      const list = $('suggest');
+      let matches = [];
+      let selected = -1;
+      let typed = '';
+
+      function loadHistory() {
+        try {
+          const data = JSON.parse(localStorage.getItem(KEY));
+          return Array.isArray(data) ? data.filter((v) => typeof v === 'string') : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function saveHistory(items) {
+        try {
+          localStorage.setItem(KEY, JSON.stringify(items.slice(0, MAX_SAVED)));
+        } catch (err) {
+          console.error('[history]', err);
+        }
+      }
+
+      // Türkçe I/ı/İ/i farkı eşleşmeyi bozmasın.
+      const fold = (t) => t.toLowerCase().replace(/\u0307/g, '').replace(/ı/g, 'i');
+
+      // ── Webview boyutu ───────────────────────────────────────────────────
+      // Liste açıkken araç çubuğu webview'i uzar ve sayfanın ÜZERİNE biner (Rust: toolbar.rs).
+      // Kapalı yükseklik lib.rs içindeki TOOLBAR_HEIGHT ile aynıdır.
+      const BAR = 74;
+      let currentHeight = BAR;
+      let layoutQueue = Promise.resolve();
+
+      function setToolbarHeight(height) {
+        if (height === currentHeight) return;
+        currentHeight = height;
+        // Sırayla gönder: hızlı yazarken eski bir boyut yenisinin üstüne yazmasın.
+        layoutQueue = layoutQueue.then(() => call('set_toolbar_height', { height }));
+      }
+
+      // ── Açılır liste ─────────────────────────────────────────────────────
+      const CLOCK =
+        '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>';
+      const GLOBE =
+        '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/>' +
+        '<path d="M2 8h12M8 2c-4 4-4 8 0 12M8 2c4 4 4 8 0 12"/></svg>';
+      const isUrl = (v) => /^(https?:\/\/\S+|[^\s/]+\.[a-z]{2,}(\/\S*)?)$/i.test(v);
+
+      function closeList() {
+        list.hidden = true;
+        list.textContent = '';
+        matches = [];
+        selected = -1;
+        setToolbarHeight(BAR);
+      }
+
+      function openList(query) {
+        typed = query;
+        const q = fold(query.trim());
+        matches = loadHistory()
+          .filter((item) => fold(item).includes(q))
+          .slice(0, MAX_SHOWN);
+        selected = -1;
+        if (!matches.length) return closeList();
+
+        list.textContent = '';
+        matches.forEach((item) => {
+          const li = document.createElement('li');
+          li.innerHTML = isUrl(item) ? GLOBE : CLOCK; // sabit SVG; kullanıcı metni textContent ile eklenir
+          const label = document.createElement('span');
+          label.textContent = item;
+          label.title = item;
+          const remove = document.createElement('button');
+          remove.textContent = '×';
+          remove.title = 'Geçmişten sil';
+          remove.tabIndex = -1;
+          remove.addEventListener('click', (e) => {
+            e.stopPropagation();
+            saveHistory(loadHistory().filter((v) => v !== item));
+            openList(typed);
+          });
+          li.append(label, remove);
+          li.addEventListener('click', () => go(item));
+          list.appendChild(li);
+        });
+        list.hidden = false;
+        // 40 px'lik satırlar + iç boşluk, kenarlık ve gölge payı
+        setToolbarHeight(BAR + matches.length * 40 + 28);
+      }
+
+      function select(step) {
+        // -1 = kullanıcının kendi yazdığı metin
+        const total = matches.length + 1;
+        selected = ((selected + 1 + step + total) % total) - 1;
+        [...list.children].forEach((li, i) => li.classList.toggle('active', i === selected));
+        input.value = selected === -1 ? typed : matches[selected];
+      }
+
+      function go(raw) {
+        const value = raw.trim();
+        if (!value) return;
+        saveHistory([value, ...loadHistory().filter((v) => v !== value)]);
+        closeList();
+        lastUrl = value;
+        input.value = value;
+        input.blur();
+        call('nav_go', { url: value });
+      }
+
+      // ── Evrensel adres çubuğu ────────────────────────────────────────────
+      // Rust tarafı girdiyi URL'ye ya da Google aramasına dönüştürür.
+      input.addEventListener('keydown', (e) => {
+        if (e.isComposing) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (list.hidden) openList(input.value === lastUrl ? '' : input.value);
+          else select(e.key === 'ArrowDown' ? 1 : -1);
+        } else if (e.key === 'Enter') {
+          go(input.value);
+        } else if (e.key === 'Escape') {
+          if (!list.hidden) {
+            input.value = typed || lastUrl;
+            closeList();
+          } else {
+            input.value = lastUrl;
+            input.blur();
+          }
+        }
+      });
+      input.addEventListener('input', () => openList(input.value));
+      // Odaklanınca tüm metni seç ve son kayıtları göster.
+      input.addEventListener('focus', () => {
+        setTimeout(() => input.select(), 0);
+        openList('');
+      });
+      // Zaten odaktayken tekrar tıklanırsa listeyi yeniden aç.
+      input.addEventListener('click', () => {
+        if (list.hidden) openList('');
+      });
+      input.addEventListener('blur', () => {
+        closeList();
+        input.value = lastUrl;
+      });
+      // Listeye tıklamak adres çubuğunun odağını düşürmesin.
+      list.addEventListener('mousedown', (e) => e.preventDefault());
+      // İçerik sayfasına tıklanınca listeyi kapat.
+      window.addEventListener('blur', () => input.blur());
+
+      // Ctrl+L / Ctrl+T / Ctrl+W (araç çubuğu odaktayken).
+      window.addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey)) return;
+        const key = e.key.toLowerCase();
+        if (key === 'l') input.focus();
+        else if (key === 't') call('tab_create');
+        else if (key === 'w' && activeId) call('tab_close', { id: activeId });
+        else return;
+        e.preventDefault();
+      });
+
+      // ── Canlı sekme güncellemesi ─────────────────────────────────────────
+      // Önce dinleyici kurulur, sonra mevcut durum istenir (arada olay kaçmaz).
+      tauri.event
+        .listen('tabs-changed', (event) => render(event.payload))
+        .then(() => call('get_tabs'))
+        .then((state) => state && render(state))
+        .catch((err) => console.error('[tabs]', err));
+    })();
+  </script>
+</body>
+</html>
